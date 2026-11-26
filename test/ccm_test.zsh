@@ -197,5 +197,18 @@ check "les conversations restent"         test -d $CCM_SHARED/projects
 check "rm main ne touche pas ~/.claude"   $CCM rm main
 check "~/.claude est intact"              test -d $CCM_SHARED/projects
 
+# update : git pull du clone d'où vient la commande, même appelée par un lien.
+g() { git -c user.name=t -c user.email=t@example.com "$@" }
+mkdir -p $T/up && g -C $T/up init -q && mkdir $T/up/bin && cp $CCM $T/up/bin/ccm &&
+  g -C $T/up add . && g -C $T/up commit -qm "Version 1"
+g clone -q $T/up $T/inst && ln -s $T/inst/bin/ccm $T/bin/ccm-lien
+check "update : déjà à jour"              eval "$T/bin/ccm-lien update | grep -q 'déjà à jour'"
+print '# nouveauté' >> $T/up/bin/ccm && g -C $T/up commit -qam "Ajouter une nouveauté"
+check "update : récupère les nouveautés"  eval "$T/bin/ccm-lien update | grep -q 'Ajouter une nouveauté'"
+check "update : le script est à jour"     grep -q '# nouveauté' $T/inst/bin/ccm
+check "update : refuse des arguments"     eval "! $T/bin/ccm-lien update x"
+mkdir -p $T/nogit/bin && cp $CCM $T/nogit/bin/ccm
+check "update : hors d'un clone = erreur" eval "! GIT_CEILING_DIRECTORIES=$T $T/nogit/bin/ccm update"
+
 rm -rf $T
 (( fails == 0 )) && print "Tous les tests passent." || { print "$fails échec(s)."; exit 1; }

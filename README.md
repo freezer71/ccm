@@ -22,6 +22,7 @@ ccm                  # relance le dernier compte utilisé (ccm -c aussi)
 ccm list             # nom, email, usage session (5 h) et semaine
 ccm rename pro boulot
 ccm rm boulot        # supprime le compte et sa connexion, pas les conversations
+ccm update           # met ccm à jour
 ```
 
 `main` est votre `~/.claude` habituel, déjà connecté.

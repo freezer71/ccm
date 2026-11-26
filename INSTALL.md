@@ -80,11 +80,14 @@ Voir le [README](README.md) pour toutes les commandes.
 
 ## Mettre à jour
 
-Relancez la commande d'installation, ou :
-
 ```sh
-git -C ~/.local/share/ccm pull
+ccm update
 ```
+
+`ccm update` fait un `git pull --ff-only` dans le dossier où `ccm` est installé (celui
+vers lequel pointe `~/.local/bin/ccm`) et liste les changements récupérés. Il s'arrête
+sans rien toucher si ce dossier a des modifications locales qui empêchent la mise à jour.
+Relancer la commande d'installation fonctionne aussi.
 
 ## Lancer les tests
 
