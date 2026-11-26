@@ -13,6 +13,12 @@
 </p>
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/freezer71/ccm/main/install.sh | zsh
+```
+
+macOS, avec Claude Code déjà installé. Détails dans [INSTALL.md](INSTALL.md).
+
+```sh
 ccm add pro          # une fois par compte
 ccm pro              # 1er lancement : connexion, puis plus jamais
 ccm pro -c           # reprend la dernière conversation du dossier, sur le compte « pro »
