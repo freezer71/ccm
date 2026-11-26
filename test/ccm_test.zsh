@@ -68,6 +68,42 @@ check "transmet les arguments"            grep -qx "ARGS=-c --model opus" $LOG
 CLAUDE_CONFIG_DIR=/autre $CCM main
 check "main n'utilise pas CLAUDE_CONFIG_DIR" grep -qx "CONFIG=<unset>" $LOG
 
+# Quelques lettres suffisent : le compte le plus précis est choisi.
+$CCM add kouma >/dev/null && $CCM add kouma-labs >/dev/null && $CCM add perso >/dev/null
+kdir=$(real $CCM_HOME/profiles/kouma) kldir=$(real $CCM_HOME/profiles/kouma-labs)
+$CCM kouma 2>$T/err
+check "nom exact = ce compte"             grep -qx "CONFIG=$kdir" $LOG
+check "nom exact = rien n'est signalé"    test ! -s $T/err
+$CCM k 2>$T/err
+check "début du nom = le plus court"      grep -qx "CONFIG=$kdir" $LOG
+check "le compte choisi est signalé"      grep -q "kouma" $T/err
+$CCM labs
+check "morceau du nom"                    grep -qx "CONFIG=$kldir" $LOG
+$CCM kouma
+$CCM kl
+check "lettres dans l'ordre"              grep -qx "CONFIG=$kldir" $LOG
+$CCM P -c
+check "sans tenir compte de la casse"     grep -qx "CONFIG=$(real $CCM_HOME/profiles/pro)" $LOG
+$CCM add lapin-de-test >/dev/null
+check "début du nom avant morceau"        eval "$CCM la 2>&1 >/dev/null | grep -q '« lapin-de-test »'"
+$CCM rm lapin-de-test >/dev/null
+
+# Sans nom : le dernier compte lancé.
+$CCM kl >/dev/null 2>&1
+$CCM
+check "sans argument = dernier compte"    grep -qx "CONFIG=$kldir" $LOG
+$CCM -c --model opus
+check "options seules = dernier compte"   grep -qx "CONFIG=$kldir" $LOG
+check "options seules = transmises"       grep -qx "ARGS=-c --model opus" $LOG
+$CCM rename kouma-labs labs
+$CCM
+check "le dernier compte suit un renommage" grep -qx "CONFIG=$kldir" $LOG
+$CCM rm labs >/dev/null
+$CCM
+check "dernier compte supprimé = main"    grep -qx "CONFIG=<unset>" $LOG
+check "help affiche l'aide"               eval "$CCM help | grep -q 'ccm add'"
+$CCM rm kouma >/dev/null && $CCM rm perso >/dev/null
+
 check "rename garde le même dossier"      $CCM rename pro travail
 check "le nouveau nom pointe au même endroit" test "$(real $CCM_HOME/profiles/travail)" = "$dir"
 check "l'ancien nom n'existe plus"        test ! -e $CCM_HOME/profiles/pro

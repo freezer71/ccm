@@ -17,12 +17,23 @@ ccm add pro          # une fois par compte
 ccm pro              # 1er lancement : connexion, puis plus jamais
 ccm pro -c           # reprend la dernière conversation du dossier, sur le compte « pro »
 ccm perso --resume   # toute option après le nom est passée à claude
+ccm p                # quelques lettres suffisent : le compte le plus précis
+ccm                  # relance le dernier compte utilisé (ccm -c aussi)
 ccm list             # nom, email, usage session (5 h) et semaine
 ccm rename pro boulot
 ccm rm boulot        # supprime le compte et sa connexion, pas les conversations
 ```
 
 `main` est votre `~/.claude` habituel, déjà connecté.
+
+Un nom incomplet désigne, sans tenir compte de la casse, le compte le plus précis : nom
+exact, puis début du nom, puis morceau du nom, puis lettres dans l'ordre (`kl` pour
+`kouma-labs`). À précision égale, le nom le plus court l'emporte. `ccm` indique le compte
+choisi quand ce n'est pas le nom tapé. Les commandes (`list`, `rm`…) gardent la priorité,
+et `rm` et `rename` demandent le nom exact.
+
+Sans nom, ou avec seulement des options, `ccm` relance le dernier compte utilisé (`main`
+au départ). L'aide est dans `ccm help`.
 
 ## Fonctionnement
 

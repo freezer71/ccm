@@ -12,6 +12,7 @@ USAGE_TTL=${CCM_USAGE_TTL:-60}   # secondes avant de redemander l'usage d'un com
 USAGE_DIR=$CCM_HOME/usage
 PROFILES=$CCM_HOME/profiles
 ACCOUNTS=$CCM_HOME/accounts
+LAST=$CCM_HOME/last   # nom du dernier compte lancé
 
 RESERVED=(add list ls rm remove rename mv help)
 
@@ -27,10 +28,13 @@ usage() {
 ccm — changer de compte Claude Code sans se reconnecter
 
   ccm <nom> [options claude]   lance Claude Code sur ce compte (ex. ccm pro -c)
+                               quelques lettres suffisent : « ccm p » lance pro
+  ccm [options claude]         relance le dernier compte utilisé (ex. ccm -c)
   ccm add <nom>                ajoute un compte (connexion à la première utilisation)
   ccm list                     liste les comptes et leur email
   ccm rename <ancien> <nouveau>
   ccm rm <nom>                 supprime le compte et sa connexion (pas les conversations)
+  ccm help                     affiche cette aide
 
 Les conversations, l'historique, CLAUDE.md, settings.json, plugins, skills,
 hooks, commandes et agents sont partagés entre tous les comptes.
@@ -57,6 +61,29 @@ profile_dir() {
   # Un nom n'est jamais un chemin : « ccm rm ../../Documents » est refusé.
   valid_name $1 && [[ -L $PROFILES/$1 && -e $PROFILES/$1 ]] || die "compte inconnu : « $1 » (voir ccm list)"
   print -r -- ${${:-$PROFILES/$1}:A}
+}
+
+# Le compte que désignent quelques lettres, sans tenir compte de la casse,
+# du plus précis au moins précis : nom exact, début du nom, morceau du nom,
+# lettres dans l'ordre (« kl » → « kouma-labs »). À précision égale, le nom
+# le plus court, puis l'ordre alphabétique.
+resolve_name() {
+  local q=${1:l} p n best= rank best_rank=5
+  valid_name $1 || { print -r -- $1; return }
+  for p in $PROFILES/*(N@); do
+    [[ -e $p ]] || continue
+    n=${p:t}
+    if [[ ${n:l} == $q ]]; then rank=1
+    elif [[ ${n:l} == $q* ]]; then rank=2
+    elif [[ ${n:l} == *$q* ]]; then rank=3
+    elif [[ ${n:l} == *${~${(j:*:)${(s::)q}}}* ]]; then rank=4
+    else continue
+    fi
+    if (( rank < best_rank )) || (( rank == best_rank && ${#n} < ${#best} )); then
+      best=$n best_rank=$rank
+    fi
+  done
+  print -r -- ${best:-$1}
 }
 
 is_default() { [[ $1 == ${CCM_SHARED:A} ]] }
@@ -238,6 +265,8 @@ cmd_rename() {
   [[ -e $PROFILES/$2 || -L $PROFILES/$2 ]] && die "le compte « $2 » existe déjà"
   # Seul le nom change : le dossier, donc la connexion, reste le même.
   mv $PROFILES/$1 $PROFILES/$2
+  [[ -f $LAST && "$(<$LAST)" == $1 ]] && print -r -- $2 > $LAST
+  return 0
 }
 
 cmd_rm() {
@@ -248,6 +277,7 @@ cmd_rm() {
     die "« $1 » ne pointe pas vers un dossier de compte ccm ($dir) : rien n'est supprimé"
   fi
   rm $PROFILES/$1 || exit 1
+  [[ -f $LAST && "$(<$LAST)" == $1 ]] && rm -f $LAST
   if is_default $dir; then
     print -r -- "Nom « $1 » retiré. ~/.claude et sa connexion ne sont pas touchés."
     return
@@ -260,10 +290,22 @@ cmd_rm() {
   print -r -- "Compte « $1 » supprimé. Les conversations sont conservées."
 }
 
+# Le dernier compte lancé, ou « main » s'il n'existe plus.
+last_name() {
+  local n
+  [[ -f $LAST ]] && n=$(<$LAST) && valid_name $n && [[ -L $PROFILES/$n && -e $PROFILES/$n ]] &&
+    { print -r -- $n; return }
+  print -r -- main
+}
+
 cmd_run() {
-  local dir
-  dir=$(profile_dir $1) || exit 1
+  local query=$1 name dir
+  name=$(resolve_name $query)
+  dir=$(profile_dir $name) || exit 1
   shift
+  # Dit quel compte a été choisi quand ce n'est pas le nom tapé.
+  [[ $name == $query ]] || print -ru2 -- "ccm: compte « $name »"
+  print -r -- $name > $LAST
   if is_default $dir; then
     unset CLAUDE_CONFIG_DIR
   else
@@ -277,8 +319,9 @@ init
 # Profils copiés depuis ~/.claude.json (serveurs MCP) et relevés d'usage :
 # lisibles par soi seul. Pas de umask, que `claude` hériterait.
 chmod 700 $CCM_HOME
-case ${1-help} in
+case ${1-} in
   help|-h|--help) usage ;;
+  ''|-*)     cmd_run "$(last_name)" "$@" ;;
   add)       shift; cmd_add "$@" ;;
   list|ls)   cmd_list ;;
   rename|mv) shift; cmd_rename "$@" ;;
