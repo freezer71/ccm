@@ -68,6 +68,30 @@ auto, et aucune règle de permission ne l'en dispense. Deux conséquences :
 Les noms sont des liens dans `~/.ccm/profiles/` : renommer ne change pas le dossier,
 donc pas la connexion.
 
+## Pop-up « New MCP server found in this project » à chaque session
+
+Dans un dossier qui n'est pas un dépôt Git, Claude Code redemande à chaque session
+d'accepter les serveurs MCP du `.mcp.json`, sur tous les comptes. Ça n'a rien à voir
+avec `ccm`, ça arrive aussi sans lui.
+
+Votre choix est rangé dans `.claude/settings.local.json`, dans le projet. Hors Git, Claude
+Code ne peut pas vérifier que ce fichier n'est pas versionné : il l'ignore, et l'accord
+ne vaut que pour la session en cours.
+
+Pour ne plus voir la pop-up, ajoutez les noms des serveurs dans `~/.claude/settings.json`.
+Ce fichier est partagé par tous les comptes, une seule fois suffit :
+
+```json
+{
+  "enabledMcpjsonServers": ["nom-du-serveur"]
+}
+```
+
+Le nom est la clé du serveur dans `mcpServers` du `.mcp.json`. L'accord vaut ensuite dans
+tous les dossiers : un autre projet qui déclare un serveur du même nom sera lancé sans
+question. `ccm` ne l'ajoute donc jamais tout seul : c'est à vous de décider quels
+programmes Claude Code peut lancer.
+
 ## Usage dans `ccm list`
 
 `ccm list` demande l'usage en direct à l'API d'Anthropic (`/api/oauth/usage`, celle
