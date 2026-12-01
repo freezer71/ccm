@@ -19,7 +19,7 @@ RESERVED=(add list ls rm remove rename mv update help)
 
 # Ce qui est commun à tous les comptes. Tout le reste (connexion, profil du
 # compte, caches) reste propre à chaque compte.
-SHARED_DIRS=(projects file-history todos plans plugins skills commands hooks agents output-styles)
+SHARED_DIRS=(projects file-history todos plugins skills commands hooks agents output-styles)
 SHARED_FILES=(history.jsonl settings.json CLAUDE.md keybindings.json)
 
 die() { print -ru2 -- "ccm: $*"; exit 1 }
@@ -104,6 +104,11 @@ keychain_service() {
 
 link_shared() {
   local dir=$1 item
+  # Les plans restent propres à chaque compte : Claude Code refuse d'écrire
+  # un plan à travers un lien, et aucun réglage ne le place hors du projet.
+  # Ancien lien vers ~/.claude/plans : remplacé par un vrai dossier.
+  [[ -L $dir/plans ]] && rm $dir/plans
+  mkdir -p $dir/plans
   for item in $SHARED_DIRS; do
     mkdir -p $CCM_SHARED/$item
     [[ -e $dir/$item || -L $dir/$item ]] || ln -s $CCM_SHARED/$item $dir/$item
@@ -319,6 +324,33 @@ last_name() {
   print -r -- main
 }
 
+json_str() { local s=${1//\\/\\\\}; print -r -- "\"${s//\"/\\\"}\"" }
+
+# Claude Code refuse d'écrire à travers un lien vers un dossier hors du
+# dossier de travail, même en mode auto : il demande à chaque fois. Or il
+# annonce son dossier mémoire sous CLAUDE_CONFIG_DIR, où projects est un
+# lien vers ~/.claude/projects. ccm lui donne donc le vrai chemin.
+#
+# Dossier mémoire que Claude Code choisirait pour le dossier courant, mais
+# sous le vrai ~/.claude : la racine du dépôt principal (même depuis un
+# worktree), ou le dossier courant hors Git, dont chaque caractère autre
+# qu'une lettre ou un chiffre devient « - ». Rien quand le calcul pourrait
+# différer du sien (accents, nom de plus de 200 caractères, dépôt nu) :
+# Claude Code garde alors son chemin, quitte à demander l'autorisation.
+memory_dir() {
+  local root common
+  if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+    [[ $common == */.git ]] || return 1
+    root=${common:h}
+  else
+    root=$(pwd -P) || return 1
+  fi
+  [[ $root != *[^[:print:]]* && $root != *[^[:ascii:]]* ]] || return 1
+  local slug=${root//[^A-Za-z0-9]/-}
+  (( ${#slug} <= 200 )) || return 1
+  print -r -- ${CCM_SHARED:A}/projects/$slug/memory
+}
+
 cmd_run() {
   local query=$1 name dir
   name=$(resolve_name $query)
@@ -329,11 +361,16 @@ cmd_run() {
   print -r -- $name > $LAST
   if is_default $dir; then
     unset CLAUDE_CONFIG_DIR
-  else
-    link_shared $dir
-    export CLAUDE_CONFIG_DIR=$dir
+    exec claude "$@"
   fi
-  exec claude "$@"
+  link_shared $dir
+  export CLAUDE_CONFIG_DIR=$dir
+  # Un --settings de l'utilisateur passe en premier : on n'en ajoute pas.
+  local args=("$@")
+  (( ${args[(I)--settings(|=*)]} )) && exec claude "$@"
+  local mem
+  mem=$(memory_dir) || exec claude "$@"
+  exec claude --settings "{\"autoMemoryDirectory\":$(json_str $mem)}" "$@"
 }
 
 init

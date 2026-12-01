@@ -52,7 +52,18 @@ temps, et peuvent tourner dans des terminaux différents.
 Dans chaque dossier, des liens pointent vers `~/.claude` pour ce qui est partagé :
 `projects` (les conversations), `history.jsonl`, `CLAUDE.md`, `settings.json`,
 `plugins`, `skills`, `commands`, `hooks`, `agents`, `output-styles`, `file-history`,
-`todos`, `plans`, `keybindings.json`.
+`todos`, `keybindings.json`.
+
+Claude Code demande l'autorisation avant d'écrire à travers un de ces liens, même en mode
+auto, et aucune règle de permission ne l'en dispense. Deux conséquences :
+
+- **Mémoire** : `ccm` passe à Claude Code le vrai chemin du dossier mémoire du projet
+  (`--settings '{"autoMemoryDirectory": "~/.claude/projects/…/memory"}'`), calculé comme
+  lui : racine du dépôt Git principal, ou dossier courant hors Git. Si le chemin contient
+  des caractères non ASCII ou dépasse 200 caractères une fois converti, `ccm` laisse
+  Claude Code faire, et il demandera l'autorisation. Si vous passez votre propre
+  `--settings`, `ccm` n'ajoute rien.
+- **Plans** : `plans` n'est pas partagé, chaque compte a le sien.
 
 Les noms sont des liens dans `~/.ccm/profiles/` : renommer ne change pas le dossier,
 donc pas la connexion.

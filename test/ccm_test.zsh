@@ -15,6 +15,8 @@ setup() {
   cat > $T/bin/claude <<'EOF'
 #!/bin/zsh
 print -r -- "CONFIG=${CLAUDE_CONFIG_DIR-<unset>}" > $LOG
+# Les réglages ajoutés par ccm sont notés à part, le reste tel quel.
+if [[ ${1-} == --settings && ${2-} == "{"* ]]; then print -r -- "SETTINGS=$2" >> $LOG; shift 2; fi
 print -r -- "ARGS=$*" >> $LOG
 EOF
   cat > $T/bin/security <<'EOF'
@@ -58,6 +60,9 @@ dir=$(real $CCM_HOME/profiles/pro)
 check "projects est partagé"              test "$(real $dir/projects)" = "$(real $CCM_SHARED/projects)"
 check "history.jsonl est partagé"         test "$(readlink $dir/history.jsonl)" = "$CCM_SHARED/history.jsonl"
 check "settings.json est partagé"         test -L $dir/settings.json
+check "plans est propre au compte"        eval "test -d $dir/plans && test ! -L $dir/plans"
+rm -r $dir/plans && ln -s $CCM_SHARED/plans $dir/plans && $CCM pro
+check "ancien lien plans remplacé"        eval "test -d $dir/plans && test ! -L $dir/plans"
 check "les serveurs MCP sont copiés"      grep -q '"m"' $dir/.claude.json
 check "le profil est un JSON valide"      plutil -convert xml1 -o /dev/null $dir/.claude.json
 
@@ -67,6 +72,37 @@ check "transmet les arguments"            grep -qx "ARGS=-c --model opus" $LOG
 
 CLAUDE_CONFIG_DIR=/autre $CCM main
 check "main n'utilise pas CLAUDE_CONFIG_DIR" grep -qx "CONFIG=<unset>" $LOG
+check "main n'ajoute aucun réglage"       eval "! grep -q '^SETTINGS=' $LOG"
+
+# Claude Code refuse d'écrire à travers un lien : ccm lui donne les vrais
+# chemins des plans et de la mémoire, sous ~/.claude.
+shared=${CCM_SHARED:A}
+settings() { sed -n 's/^SETTINGS=//p' $LOG }
+memory_of() { print -r -- "\"autoMemoryDirectory\":\"$shared/projects/$1/memory\"" }
+mkdir -p "$T/hors-git/a.b_c d"
+w=$(cd "$T/hors-git/a.b_c d" && pwd -P)
+(cd "$T/hors-git/a.b_c d" && $CCM pro)
+check "mémoire hors Git : dossier courant" eval "settings | grep -qF '$(memory_of ${w//[^A-Za-z0-9]/-})'"
+check "réglages = JSON valide"            eval "settings | plutil -convert xml1 -o /dev/null -"
+check "arguments inchangés avec réglages" grep -qx "ARGS=" $LOG
+g0() { git -c user.name=t -c user.email=t@example.com "$@" }
+mkdir -p $T/depot && g0 -C $T/depot init -q && g0 -C $T/depot commit -q --allow-empty -m x
+mkdir -p $T/depot/sous/dossier && g0 -C $T/depot worktree add -q $T/arbre 2>/dev/null && mkdir -p $T/arbre/sous
+r=$(cd $T/depot && pwd -P)
+(cd $T/depot/sous/dossier && $CCM pro)
+check "mémoire dans Git : racine du dépôt" eval "settings | grep -qF '$(memory_of ${r//[^A-Za-z0-9]/-})'"
+(cd $T/arbre/sous && $CCM pro)
+check "mémoire d'un worktree : dépôt principal" eval "settings | grep -qF '$(memory_of ${r//[^A-Za-z0-9]/-})'"
+mkdir -p "$T/hors-git/été"
+(cd "$T/hors-git/été" && $CCM pro)
+check "accent : mémoire laissée à Claude Code" eval "! settings | grep -q autoMemoryDirectory"
+check "accent : aucun réglage ajouté"     eval "! grep -q '^SETTINGS=' $LOG"
+long=$T/hors-git/${(l:210::x:)${:-}}
+mkdir -p $long
+(cd $long && $CCM pro)
+check "chemin long : mémoire laissée à Claude Code" eval "! settings | grep -q autoMemoryDirectory"
+$CCM pro --settings /mes/reglages.json
+check "--settings de l'utilisateur respecté" eval "! grep -q '^SETTINGS=' $LOG && grep -qx 'ARGS=--settings /mes/reglages.json' $LOG"
 
 # Quelques lettres suffisent : le compte le plus précis est choisi.
 $CCM add kouma >/dev/null && $CCM add kouma-labs >/dev/null && $CCM add perso >/dev/null
